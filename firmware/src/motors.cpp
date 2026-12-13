@@ -190,7 +190,9 @@ void motorsTask(void* arg) {
     int left = 0, right = 0;
     if (spd > 0) {
       if (lin != 0) {
-        const int inner = spd * ARC_INNER_PERCENT / 100;
+        int inner = spd * ARC_INNER_PERCENT / 100;
+        if (inner < MOTOR_MIN_PWM) inner = MOTOR_MIN_PWM;
+        if (inner > spd) inner = spd;
         left = lin * spd;
         right = lin * spd;
         if (turn < 0) left = lin * inner;     // дуга вліво: ліве колесо внутрішнє

@@ -3,19 +3,33 @@
 
 // ============================================================
 //  Wi-Fi та сервер (backend WebSocket-брокер)
+//  Локальні секрети можна винести у firmware/src/secrets.h (див. secrets.example.h)
 // ============================================================
-#define WIFI_SSID          "YOUR_WIFI_SSID"
-#define WIFI_PASSWORD      "YOUR_WIFI_PASSWORD"
-#define SERVER_HOST        "192.168.1.100"   // IP ноутбука з backend
+#if defined(__has_include)
+  #if __has_include("secrets.h")
+    #include "secrets.h"
+  #endif
+#endif
+
+#ifndef WIFI_SSID
+  #define WIFI_SSID        "YOUR_WIFI_SSID"
+#endif
+#ifndef WIFI_PASSWORD
+  #define WIFI_PASSWORD    "YOUR_WIFI_PASSWORD"
+#endif
+#ifndef SERVER_HOST
+  #define SERVER_HOST      "192.168.1.100"   // IP ноутбука з backend
+#endif
 #define SERVER_PORT        8080
 #define SERVER_PATH        "/ws/car"
-#define WIFI_RETRY_MS      8000
+#define WIFI_RETRY_MS      15000
 #define WS_RECONNECT_MS    2000
 
 // ============================================================
 //  Піни GPIO (ESP32 DevKit V1, 30 pin)
 //  Не використовуємо strapping-піни (0, 2, 5, 12, 15) і flash-піни (6-11).
-//  ECHO на 34/35/36/39 — це піни лише-на-вхід, для ECHO саме те, що треба.
+//  ECHO на 34/35/36/39 — це піни лише-на-вхід (без внутрішніх pull-up/down);
+//  за можливості додайте зовнішні підтягувальні резистори 10 кОм до GND.
 // ============================================================
 // Драйвер MX1508: лівий мотор = IN1/IN2, правий = IN3/IN4
 #define PIN_LEFT_IN1       25
@@ -69,7 +83,7 @@
 // ============================================================
 #define MAX_DISTANCE_CM      200
 #define SENSOR_SLOT_MS       25    // інтервал між датчиками (повний цикл = 4 × 25 = 100 мс)
-#define ECHO_TIMEOUT_MS      14    // ~240 см туди-назад
+#define ECHO_TIMEOUT_MS      18    // ~200 см (11.6 мс) + затримка запуску/запас
 
 // ============================================================
 //  Телеметрія / налагодження

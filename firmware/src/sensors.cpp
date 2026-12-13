@@ -19,6 +19,7 @@ struct EchoState {
 };
 EchoState g_echo[SENSOR_COUNT];
 
+portMUX_TYPE g_echoMux = portMUX_INITIALIZER_UNLOCKED;
 portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 uint16_t g_cm[SENSOR_COUNT];
 bool g_blocked[SENSOR_COUNT];
@@ -27,26 +28,33 @@ volatile uint16_t g_threshold = BLOCK_THRESHOLD_CM;
 // Апаратне переривання на обох фронтах ECHO: міряє ширину імпульсу.
 void IRAM_ATTR echoIsr(void* arg) {
   const uint8_t i = (uint8_t)(uintptr_t)arg;
-  EchoState& e = g_echo[i];
-  if (!e.armed) return;
   const uint32_t now = (uint32_t)esp_timer_get_time();
-  if (gpio_get_level((gpio_num_t)ECHO_PINS[i])) {
-    e.riseUs = now;
-  } else if (e.riseUs != 0) {
-    e.pulseUs = now - e.riseUs;
-    e.done = true;
-    e.armed = false;
+  const int level = gpio_get_level((gpio_num_t)ECHO_PINS[i]);
+
+  portENTER_CRITICAL_ISR(&g_echoMux);
+  EchoState& e = g_echo[i];
+  if (e.armed) {
+    if (level) {
+      e.riseUs = now;
+    } else if (e.riseUs != 0) {
+      e.pulseUs = now - e.riseUs;
+      e.done = true;
+      e.armed = false;
+    }
   }
+  portEXIT_CRITICAL_ISR(&g_echoMux);
 }
 
 // Одне вимірювання. Без delay(): очікування через vTaskDelay(1) (1 мс).
 // delayMicroseconds(10) — лише для обов'язкового TRIG-імпульсу.
 uint16_t measureCm(uint8_t i) {
+  portENTER_CRITICAL(&g_echoMux);
   EchoState& e = g_echo[i];
   e.riseUs = 0;
   e.pulseUs = 0;
   e.done = false;
   e.armed = true;
+  portEXIT_CRITICAL(&g_echoMux);
 
   digitalWrite(TRIG_PINS[i], LOW);
   delayMicroseconds(2);
@@ -54,14 +62,20 @@ uint16_t measureCm(uint8_t i) {
   delayMicroseconds(10);
   digitalWrite(TRIG_PINS[i], LOW);
 
-  const uint32_t t0 = millis();
-  while (!e.done && (millis() - t0) < ECHO_TIMEOUT_MS) {
+  const int64_t t0Us = esp_timer_get_time();
+  constexpr int64_t timeoutUs = (int64_t)ECHO_TIMEOUT_MS * 1000LL;
+  while (!e.done && (esp_timer_get_time() - t0Us) < timeoutUs) {
     vTaskDelay(1);
   }
-  e.armed = false;
 
-  if (!e.done) return MAX_DISTANCE_CM;           // немає луни → «далеко»
-  uint32_t cm = e.pulseUs / 58;
+  portENTER_CRITICAL(&g_echoMux);
+  e.armed = false;
+  const bool done = e.done;
+  const uint32_t pulseUs = e.pulseUs;
+  portEXIT_CRITICAL(&g_echoMux);
+
+  if (!done) return MAX_DISTANCE_CM;             // немає луни → «далеко»
+  uint32_t cm = pulseUs / 58;
   if (cm > MAX_DISTANCE_CM) cm = MAX_DISTANCE_CM;
   if (cm < 2) cm = 2;                            // мінімум датчика
   return (uint16_t)cm;

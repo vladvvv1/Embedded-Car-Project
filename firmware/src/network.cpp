@@ -68,6 +68,23 @@ void networkTask(void* arg) {
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   g_ws.onMessage([](WebsocketsMessage msg) { handleMessage(msg.data()); });
+  g_ws.onEvent([](WebsocketsEvent event, String data) {
+#if DEBUG_SERIAL
+    switch (event) {
+      case WebsocketsEvent::ConnectionOpened:
+        Serial.println("[ws] connected");
+        break;
+      case WebsocketsEvent::ConnectionClosed:
+        Serial.printf("[ws] closed (%s)\n", data.c_str());
+        break;
+      default:
+        break;
+    }
+#else
+    (void)event;
+    (void)data;
+#endif
+  });
 
   uint32_t lastTelemetry = 0;
   uint32_t lastWsAttempt = 0;
@@ -81,8 +98,7 @@ void networkTask(void* arg) {
       if (g_ws.available()) g_ws.close();
       if (now - lastWifiAttempt >= WIFI_RETRY_MS) {
         lastWifiAttempt = now;
-        WiFi.disconnect();
-        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+        WiFi.reconnect();
       }
       vTaskDelay(pdMS_TO_TICKS(100));
       continue;
